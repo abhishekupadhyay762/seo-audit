@@ -479,7 +479,8 @@ def load_export(file) -> pd.DataFrame:
     raw = file.getvalue()
     if file.name.lower().endswith((".xlsx", ".xls")):
         xl = pd.ExcelFile(io.BytesIO(raw))
-        sheet = next((s for s in ("All Data", "URL inventory", "All redirects") if s in xl.sheet_names), xl.sheet_names[0])
+        sheet = next((s for s in ("All Data", "All pages", "URL inventory", "All redirects") if s in xl.sheet_names),
+                     xl.sheet_names[0])
         df = xl.parse(sheet, dtype=str)
     else:
         df = pd.read_csv(io.BytesIO(raw), dtype=str, encoding="utf-8-sig", keep_default_na=False)

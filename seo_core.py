@@ -1044,6 +1044,22 @@ def extract(body: bytes, headers, final_url: str, row: dict, opts: dict = None):
         if u.lower().startswith(("http://", "https://")):
             image_urls.append((u, "Missing" if i.get("alt") is None else ("Empty" if not i.get("alt").strip() else "OK")))
     x["images"] = image_urls
+    if opts and opts.get("resources"):  # CSS and JavaScript files, for the Site crawl's resource check
+        res = []
+        for tag, attr, kind in (("link", "href", "CSS"), ("script", "src", "JavaScript")):
+            for el in soup.find_all(tag):
+                if tag == "link" and "stylesheet" not in [v.lower() for v in (el.get("rel") or [])]:
+                    continue
+                src = (el.get(attr) or "").strip()
+                if not src or src.startswith("data:"):
+                    continue
+                try:
+                    u = urljoin(base_url, src)
+                except ValueError:
+                    continue
+                if u.lower().startswith(("http://", "https://")):
+                    res.append((u, kind))
+        x["resources"] = uniq(res)[:IMAGES_PER_PAGE]
     alt_missing = sum(1 for i in imgs if i.get("alt") is None)
     alt_empty = sum(1 for i in imgs if i.get("alt") is not None and not i.get("alt").strip())
     no_dims = sum(1 for i in imgs if not (i.get("width") and i.get("height")))
@@ -1109,8 +1125,13 @@ def extract(body: bytes, headers, final_url: str, row: dict, opts: dict = None):
         x["intro_text"] = " ".join(paras.split()[:100])
 
     # --- Content (last: this step removes tags from the parsed page)
+    soup_hook = opts.get("soup_hook")  # extra reading of the same parsed page (Content gap / Content clusters)
+    if soup_hook:
+        soup_hook(soup, base_url, x, "before")
     shell = js_shell_markers(soup)
     words_main, words_full, main_text, marked_text = word_counts(soup)
+    if soup_hook:
+        soup_hook(soup, base_url, x, "after")
     js_rendered = "Likely" if (words_full < 60 and shell) else "No"
     if opts.get("text"):
         x["main_text"] = main_text
@@ -1231,6 +1252,8 @@ def audit_url(session, url, timeout, delay, robots=None, opts=None):
     if opts and opts.get("keep_html"):  # the Page audit reads the page again for its details
         x["html"] = res["body"]
         x["headers"] = dict(headers)
+    if opts and opts.get("keep_headers"):  # the Site crawl's URL Inspector shows the response headers
+        x["resp_headers"] = {k: clean(v)[:500] for k, v in list(headers.items())[:60]}
     if fs == 200:
         if not is_html(headers.get("Content-Type", "")):
             x["non_html"] = True

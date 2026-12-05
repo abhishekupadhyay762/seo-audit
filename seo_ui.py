@@ -17,6 +17,7 @@ import streamlit as st
 import seo_checks as checks
 import seo_core as core
 import seo_crawl as crawl
+import seo_filters as flt
 import seo_page as page
 import seo_report as report
 import seo_tech as tech
@@ -31,30 +32,52 @@ STATUS_COLORS = {"200 OK": GOOD, "Redirect": WARN, "4xx": BAD, "5xx or failed": 
 CSS = """
 <style>
 /* ---- sidebar brand */
-.tk-brand { display: flex; align-items: center; gap: .65rem; padding: .1rem 0 .35rem; }
+.tk-brand { display: flex; align-items: center; gap: .6rem; padding: 0 .3rem .4rem; }
 .tk-mark { flex: none; width: 30px; height: 30px; border-radius: 7px; background: PRIMARY; display: flex;
            flex-direction: column; justify-content: center; gap: 3px; padding: 0 7px; box-sizing: border-box; }
 .tk-mark span { display: block; height: 3px; border-radius: 2px; background: #fff; }
 .tk-mark span:nth-child(1) { width: 16px; }
 .tk-mark span:nth-child(2) { width: 12px; margin-left: 4px; }
 .tk-mark span:nth-child(3) { width: 8px; margin-left: 4px; }
-.tk-brand-name { font-weight: 600; font-size: 1.05rem; line-height: 1.2; letter-spacing: -.01em; }
+.tk-brand-name { font-weight: 700; font-size: .98rem; line-height: 1.2; letter-spacing: -.01em; }
 .tk-brand-sub { font-size: .8rem; line-height: 1.3; opacity: .7; }
 
-/* ---- page header, laid out like a search result: address line, title, description */
-.tk-snippet { max-width: 46rem; margin: 0 0 .5rem; }
-.tk-crumb { font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; opacity: .7; margin: 0 0 .2rem; }
-.tk-title { font-size: 2rem; line-height: 1.2; font-weight: 500; letter-spacing: -.015em; margin: 0 0 .4rem; padding: 0; color: PRIMARY; }
-.tk-desc { font-size: 1rem; line-height: 1.55; opacity: .82; margin: 0; }
+/* ---- compact app frame: small paddings, tight gaps (so a dashboard fits on one screen) */
+[data-testid="stHeader"] { height: 2.4rem; background: transparent; }
+[data-testid="stHeader"], [data-testid="stHeader"] * { pointer-events: none; }   /* never cover the buttons below */
+[data-testid="stHeader"] button, [data-testid="stHeader"] a { pointer-events: auto; }
+[data-testid="stMainBlockContainer"] { padding: 2.7rem 1.6rem 2rem; max-width: 100%; }
+[data-testid="stMain"] [data-testid="stVerticalBlock"] { gap: .55rem; }
+[data-testid="stMain"] [data-testid="stHorizontalBlock"] { gap: .6rem; }
+.st-key-tk_topbar { margin-bottom: -2.6rem; z-index: 5; pointer-events: none; }
+.st-key-tk_topbar > div { pointer-events: auto; }
+.st-key-tk_topbar button { min-height: 2rem; padding: .15rem .7rem; font-size: .85rem; }
+section[data-testid="stSidebar"] { width: 236px !important; min-width: 236px !important; }
+[data-testid="stSidebarContent"] { padding-left: .3rem; padding-right: .3rem; }
+[data-testid="stSidebar"] [data-testid="stPageLink"], [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] { width: 100%; }
+.tk-brand-name { white-space: nowrap; }
+[data-testid="stPopoverBody"] { max-width: min(820px, 92vw); }
+[data-testid="stPopoverBody"]:has(.st-key-cr_preset) { min-width: min(780px, 92vw); }
+[data-testid="stSidebarHeader"] { height: 2rem; padding: .5rem .75rem 0; margin: 0; }
+[data-testid="stSidebarUserContent"] { padding: 0 .4rem 1rem; }
+[data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] { gap: .05rem; }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p { font-size: .86rem; }
+
+/* ---- page header: section / tool, title, one-line description */
+.tk-snippet { max-width: 60rem; margin: 0 0 .2rem; }
+.tk-crumb { font-size: .78rem; opacity: .62; margin: 0 0 .1rem; }
+.tk-title { font-size: 1.45rem; line-height: 1.25; font-weight: 700; letter-spacing: -.015em; margin: 0 0 .15rem; padding: 0; color: TEXT; }
+.tk-desc { font-size: .88rem; line-height: 1.45; opacity: .75; margin: 0; }
 
 /* ---- input panel: st.container(key="deck...") */
-[class*="st-key-deck"] { background: PANEL; border: 1px solid BORDER; border-radius: .75rem; padding: 1.1rem 1.25rem 1.25rem; }
+[class*="st-key-deck"] { background: CARD; border: 1px solid BORDER; border-radius: .8rem; padding: .8rem 1rem .9rem;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
 
 /* ---- "what the report covers": a two-column list of names with one-line descriptions */
-.tk-covers-title { font-size: 1.05rem; font-weight: 600; margin: 1.25rem 0 .9rem; }
-.tk-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 3rem; max-width: 56rem; }
-.tk-link-t { font-size: 1rem; font-weight: 600; line-height: 1.3; margin: 0 0 .15rem; }
-.tk-link-d { font-size: .9rem; line-height: 1.5; opacity: .78; margin: 0; }
+.tk-covers-title { font-size: .98rem; font-weight: 600; margin: .6rem 0 .5rem; }
+.tk-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem 2rem; max-width: 80rem; }
+.tk-link-t { font-size: .9rem; font-weight: 600; line-height: 1.3; margin: 0 0 .1rem; }
+.tk-link-d { font-size: .82rem; line-height: 1.45; opacity: .75; margin: 0; }
 @media (max-width: 760px) { .tk-links { grid-template-columns: 1fr; } .tk-title { font-size: 1.6rem; } }
 
 /* ---- status bar: one stacked bar, 2px gaps, legend with counts */
@@ -95,10 +118,188 @@ CSS = """
 .tk-serp-desc { font-size: 14px; line-height: 1.58; color: #4d5156; margin: 0; }
 @media (max-width: 760px) { .tk-serps { grid-template-columns: 1fr; } }
 
-/* ---- sidebar section names */
-.tk-nav-group { font-size: .78rem; font-weight: 600; opacity: .6; margin: .6rem 0 .1rem .5rem; }
+/* ---- sidebar section names and tool links */
+.tk-nav-group { font-size: .66rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; opacity: .5;
+                margin: .55rem 0 .05rem .55rem; }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] { border-radius: .45rem; padding: .05rem .5rem; min-height: 1.85rem; }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover { background: rgba(255, 255, 255, .07); }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"],
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"].active { background: rgba(91, 140, 255, .22); }
+
+/* ---- white cards on the light grey page: number cards, input panels, chart panels */
+[data-testid="stMain"] [data-testid="stMetric"] { background: CARD; border: 1px solid BORDER; border-radius: .8rem;
+    padding: .55rem .85rem .6rem; box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+[data-testid="stMain"] [data-testid="stMetricLabel"] p { font-size: .82rem; font-weight: 600; opacity: .75; }
+[class*="st-key-card"] { background: CARD; border: 1px solid BORDER; border-radius: .8rem; padding: .75rem .9rem .8rem;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+.tk-card-title { font-size: .9rem; font-weight: 600; margin: 0 0 .05rem; }
+.tk-card-sub { font-size: .74rem; opacity: .62; margin: 0 0 .2rem; line-height: 1.35; }
+
+/* ---- tabs: a clean underline bar */
+[data-testid="stMain"] [data-baseweb="tab-list"] { gap: .25rem; border-bottom: 1px solid BORDER; }
+[data-testid="stMain"] [data-baseweb="tab"] { padding: .45rem .7rem; }
+[data-testid="stMain"] [data-baseweb="tab"] p { font-weight: 500; font-size: .92rem; }
+
+/* ---- headline cards with a health ring (Crawl overview) */
+.tk-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: .55rem; margin: 0; }
+.tk-kpi { background: CARD; border: 1px solid BORDER; border-radius: .8rem; padding: .6rem .85rem;
+          box-shadow: 0 1px 2px rgba(16, 24, 40, .04); display: flex; align-items: center; gap: .7rem; min-height: 4.6rem; }
+.tk-kpi.wide { grid-column: span 2; }
+@media (max-width: 760px) { .tk-kpi.wide { grid-column: span 1; } }
+.tk-kpi-l { font-size: .74rem; font-weight: 600; opacity: .72; margin: 0 0 .1rem; }
+.tk-kpi-v { font-size: 1.45rem; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; margin: 0;
+            font-variant-numeric: tabular-nums; }
+.tk-kpi-s { font-size: .72rem; opacity: .68; margin: .15rem 0 0; }
+.tk-kpi.bad .tk-kpi-v { color: #d03b3b; } .tk-kpi.warn .tk-kpi-v { color: #b7791f; } .tk-kpi.good .tk-kpi-v { color: #0b8a0b; }
+.tk-ring { flex: none; width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; }
+.tk-ring span { width: 40px; height: 40px; border-radius: 50%; background: CARD; display: grid; place-items: center;
+                font-size: .8rem; font-weight: 700; }
+
+/* ---- small status labels */
+.tk-chip { display: inline-block; font-size: .75rem; font-weight: 600; line-height: 1.5; padding: 0 .5rem; border-radius: 999px;
+           white-space: nowrap; }
+.tk-chip.good { background: #e3f4e3; color: #0b6e0b; } .tk-chip.warn { background: #fff1d6; color: #8a5a00; }
+.tk-chip.bad { background: #fde4e4; color: #b42318; } .tk-chip.grey { background: #eceef3; color: #4b5563; }
+.tk-chip.info { background: #e4edff; color: #1d4ed8; }
+
+/* ---- live crawl activity */
+.tk-feed { font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; margin: .4rem 0 0; }
+.tk-feed div { display: grid; grid-template-columns: 3.4rem 1fr 4.2rem; gap: .6rem; align-items: center; padding: .22rem 0;
+               border-bottom: 1px solid BORDER; }
+.tk-feed div span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-feed div span:last-child { text-align: right; opacity: .6; }
+
+/* ---- URL Inspector */
+.tk-insp-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .35rem; }
+.tk-insp-url { font-weight: 600; font-size: 1rem; word-break: break-all; }
+.tk-kv { display: grid; grid-template-columns: 12rem 1fr; gap: .1rem 1rem; font-size: .88rem; max-width: 70rem;
+         margin: 0; padding: 0; }
+[data-testid="stMain"] [data-testid="stButtonGroup"] button { min-height: 1.9rem; padding: .15rem .6rem; }
+[data-testid="stMain"] [data-testid="stButtonGroup"] button p { font-size: .82rem; }
+.tk-kv dt { opacity: .65; padding: .28rem 0; border-bottom: 1px solid BORDER; }
+.tk-kv dd { margin: 0; padding: .28rem 0; border-bottom: 1px solid BORDER; word-break: break-word; }
+@media (max-width: 760px) { .tk-kv { grid-template-columns: 1fr; } .tk-kv dt { border: none; padding-bottom: 0; } }
 </style>
 """
+
+# Dashboard look (same family as the SEO Dashboard tool): solid active menu item, tinted cards with icon badges
+DASH_CSS = """
+<style>
+/* ---- sidebar */
+section[data-testid="stSidebar"] { width: 268px !important; min-width: 268px !important; }
+[data-testid="stSidebarContent"] { padding-left: .55rem; padding-right: .55rem; }
+.tk-brand { gap: .7rem; padding: .2rem .45rem .9rem; border-bottom: 1px solid rgba(255, 255, 255, .08); margin-bottom: .3rem; }
+.tk-brand .tk-mark { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #3b82f6, #2563eb);
+                     box-shadow: 0 4px 14px rgba(37, 99, 235, .45); padding: 0 9px; }
+.tk-brand-name { font-size: 1.12rem; font-weight: 800; color: #ffffff; letter-spacing: -.01em; }
+.tk-brand-sub { font-size: .72rem; opacity: .65; color: #c7d2fe; }
+.tk-nav-group { font-size: .66rem; font-weight: 700; letter-spacing: .1em; opacity: .48; margin: .95rem 0 .3rem .75rem; }
+[data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] { gap: .12rem; }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] { padding: .42rem .75rem; min-height: 2.35rem; border-radius: .6rem;
+    transition: background .15s; }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p { font-size: .9rem; font-weight: 500; }
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover { background: rgba(255, 255, 255, .08); }
+[data-testid="stSidebar"] .st-key-tk_nav_active [data-testid="stPageLink-NavLink"] {
+    background: #2563eb; box-shadow: 0 6px 16px rgba(37, 99, 235, .38); }
+[data-testid="stSidebar"] .st-key-tk_nav_active [data-testid="stPageLink-NavLink"] * { color: #ffffff !important; }
+[data-testid="stSidebar"] .st-key-tk_nav_active [data-testid="stPageLink-NavLink"] p { font-weight: 600; }
+
+/* ---- material icon inside our own HTML */
+.ms { font-family: "Material Symbols Rounded"; font-weight: normal; font-style: normal; font-size: 22px; line-height: 1;
+      letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr;
+      -webkit-font-feature-settings: "liga"; font-feature-settings: "liga"; -webkit-font-smoothing: antialiased; }
+
+/* ---- tints shared by icon badges and cards */
+.tint-blue   { --tb: #eef4ff; --tbd: #d9e6ff; --ti: #dbe7ff; --tc: #2563eb; }
+.tint-purple { --tb: #f5f1ff; --tbd: #e6ddff; --ti: #ebe3ff; --tc: #7c3aed; }
+.tint-green  { --tb: #ecfaf2; --tbd: #cdeedb; --ti: #d3f2e1; --tc: #15803d; }
+.tint-orange { --tb: #fff5eb; --tbd: #fde0c2; --ti: #ffe6cc; --tc: #ea580c; }
+.tint-red    { --tb: #fef1f1; --tbd: #f8d2d2; --ti: #fde0e0; --tc: #dc2626; }
+.tint-teal   { --tb: #ecfbfa; --tbd: #c9efeb; --ti: #d2f4f0; --tc: #0d9488; }
+.tint-pink   { --tb: #fdf0f7; --tbd: #f6d3e6; --ti: #fbdfee; --tc: #db2777; }
+.tint-slate  { --tb: #ffffff; --tbd: #dde2ec; --ti: #eef1f7; --tc: #475569; }
+.tk-ico { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+          background: var(--ti); color: var(--tc); }
+.tk-ico .ms { font-size: 22px; }
+
+/* ---- page header with an icon badge */
+.tk-head { display: flex; align-items: center; gap: .85rem; margin: 0 0 .35rem; }
+.tk-head .tk-ico { width: 48px; height: 48px; border-radius: 14px; }
+.tk-head .tk-ico .ms { font-size: 26px; }
+.tk-title { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+
+/* ---- headline cards: tinted, with an icon badge */
+.tk-kpi { background: var(--tb, CARD); border-color: var(--tbd, BORDER); align-items: flex-start; flex-direction: column;
+          gap: .3rem; padding: .8rem .95rem .75rem; min-height: 6.4rem; border-radius: 1rem; }
+.tk-kpi-top { display: flex; align-items: center; gap: .6rem; }
+.tk-kpi .tk-ico { width: 38px; height: 38px; border-radius: 11px; }
+.tk-kpi .tk-ico .ms { font-size: 20px; }
+.tk-kpi-l { font-size: .8rem; font-weight: 600; opacity: .85; margin: 0; }
+.tk-kpi-v { font-size: 1.7rem; font-weight: 800; }
+.tk-kpi.health { flex-direction: row; align-items: center; }
+.tk-kpi.health .tk-ring { width: 64px; height: 64px; }
+.tk-kpi.health .tk-ring span { width: 48px; height: 48px; font-size: .95rem; }
+
+/* ---- Streamlit number cards (every tool): the first four tinted like the dashboard */
+[data-testid="stMain"] [data-testid="stMetric"] { border-radius: 1rem; padding: .75rem .95rem; min-height: 5.6rem; }
+[data-testid="stMain"] [data-testid="stMetricValue"] { font-weight: 800; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(1) [data-testid="stMetric"] { background: #eef4ff; border-color: #d9e6ff; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] { background: #f5f1ff; border-color: #e6ddff; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] { background: #ecfaf2; border-color: #cdeedb; }
+[data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(4) [data-testid="stMetric"] { background: #fff5eb; border-color: #fde0c2; }
+
+/* ---- white panels: rounder and softer, like the dashboard */
+[class*="st-key-card"], [class*="st-key-deck"] { border-radius: 1rem; box-shadow: 0 1px 3px rgba(16, 24, 40, .05); }
+.tk-card-head { display: flex; align-items: center; gap: .6rem; margin: 0 0 .25rem; }
+.tk-card-head .tk-ico { width: 34px; height: 34px; border-radius: 10px; }
+.tk-card-head .tk-ico .ms { font-size: 19px; }
+.tk-card-title { font-size: .98rem; font-weight: 700; }
+
+/* ---- feature cards (what a tool covers) */
+.tk-feats { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: .75rem; }
+.tk-feat { background: CARD; border: 1px solid BORDER; border-radius: 1rem; padding: .9rem 1rem; display: flex; gap: .75rem;
+           box-shadow: 0 1px 3px rgba(16, 24, 40, .05); }
+.tk-feat .tk-ico { width: 40px; height: 40px; }
+.tk-feat-t { font-size: .92rem; font-weight: 700; margin: .05rem 0 .2rem; }
+.tk-feat-d { font-size: .8rem; line-height: 1.45; opacity: .72; margin: 0; }
+.tk-covers-title { font-size: 1.05rem; font-weight: 700; margin: .5rem 0 .55rem; }
+
+/* ---- home page tool lists */
+[class*="st-key-card_home"] [data-testid="stPageLink-NavLink"] { padding: .3rem .5rem; border-radius: .55rem; }
+[class*="st-key-card_home"] [data-testid="stPageLink-NavLink"]:hover { background: #eef4ff; }
+[class*="st-key-card_home"] [data-testid="stPageLink-NavLink"] p { font-weight: 600; font-size: .9rem; }
+.tk-tool-d { font-size: .76rem; opacity: .65; margin: -.35rem 0 .35rem 2.1rem; line-height: 1.35; }
+</style>
+"""
+
+TINTS = ["blue", "purple", "green", "orange", "teal", "pink"]
+_ICON = {}   # url_path -> material icon name, for the page headers
+
+# icon for a feature card, chosen from words in its name
+_FEAT_ICONS = [("sitemap", "account_tree"), ("inventory", "list_alt"), ("section", "folder"), ("problem", "report"),
+               ("issue", "report"), ("overview", "dashboard"), ("inspector", "manage_search"), ("tab", "table_view"),
+               ("link", "link"), ("redirect", "alt_route"), ("canonical", "content_copy"), ("hreflang", "translate"),
+               ("score", "speed"), ("structure", "account_tree"), ("duplicate", "file_copy"), ("image", "image"),
+               ("security", "shield"), ("schema", "data_object"), ("keyword", "key"), ("content", "article"),
+               ("readab", "menu_book"), ("competitor", "leaderboard"), ("brief", "description"), ("robots", "smart_toy"),
+               ("ai", "smart_toy"), ("crawl", "travel_explore"), ("page", "description"), ("on-page", "fact_check"),
+               ("url", "link"), ("status", "check_circle"), ("index", "visibility"), ("trend", "trending_up"),
+               ("change", "compare_arrows"), ("report", "summarize"), ("excel", "table_chart"), ("download", "download"),
+               ("backlink", "add_link"), ("quality", "verified"), ("search", "search"), ("extract", "data_array"),
+               ("staging", "difference"), ("mobile", "smartphone"), ("phrase", "format_quote"), ("question", "help")]
+
+
+def icon_for(text: str) -> str:
+    low = text.lower()
+    for word, icon in _FEAT_ICONS:
+        if word in low:
+            return icon
+    return "check_circle"
+
+
+def ico(icon: str, tint: str = "blue") -> str:
+    return f'<div class="tk-ico tint-{tint}"><span class="ms">{esc(icon)}</span></div>'
+
 
 MARK = '<div class="tk-mark" aria-hidden="true"><span></span><span></span><span></span></div>'
 
@@ -111,9 +312,12 @@ def palette() -> dict:
             "PRIMARY": primary,
             "PANEL": st.get_option("theme.secondaryBackgroundColor") or "#f3f4f9",
             "BORDER": st.get_option("theme.borderColor") or "#d8dbe8",
+            "CARD": "#ffffff",
+            "TEXT": st.get_option("theme.textColor") or "#1f2937",
         }
     # The theme file is missing: use values that stay readable on a light or a dark page
-    return {"PRIMARY": "#4f6bed", "PANEL": "rgba(128, 128, 128, .08)", "BORDER": "rgba(128, 128, 128, .28)"}
+    return {"PRIMARY": "#4f6bed", "PANEL": "rgba(128, 128, 128, .08)", "BORDER": "rgba(128, 128, 128, .28)",
+            "CARD": "rgba(128, 128, 128, .05)", "TEXT": "inherit"}
 
 
 def esc(text) -> str:
@@ -123,27 +327,47 @@ def esc(text) -> str:
 # --------------------------------------------------------------------------
 # Frame: CSS, sidebar brand and tool links (called once from the main file)
 # --------------------------------------------------------------------------
-def frame(groups: dict):
-    """CSS, the brand and the tool links. groups = {"Section name": [st.Page, ...], ...}"""
-    css = CSS
+_TOPBAR = {"box": None}     # the row of settings buttons at the top right of every tool (made by frame())
+_CRUMB = {}                 # url_path -> section name, for the breadcrumb
+
+
+def frame(groups: dict, current=None):
+    """CSS, the brand and the tool links. groups = {"Section name": [st.Page, ...], ...}
+    current  the page being shown (from st.navigation), so its menu item can be highlighted"""
+    css = CSS + DASH_CSS
     for token, value in palette().items():
         css = css.replace(token, value)
     st.html(css)
+    active = str(getattr(current, "url_path", "") or "") if current is not None else None
     with st.sidebar:
         st.html(
             f'<div class="tk-brand">{MARK}<div><div class="tk-brand-name">{esc(APP_NAME)}</div>'
-            '<div class="tk-brand-sub">Sitemap, crawl and page checks</div></div></div>'
+            '<div class="tk-brand-sub">Technical SEO workspace</div></div></div>'
         )
         for name, pages in groups.items():
-            st.html(f'<p class="tk-nav-group">{esc(name)}</p>')
-            for page in pages:
-                st.page_link(page)
+            if name:
+                st.html(f'<p class="tk-nav-group">{esc(name)}</p>')
+            for pg in pages:
+                path = str(getattr(pg, "url_path", "") or "")
+                if active is not None and path == active:
+                    with st.container(key="tk_nav_active"):
+                        st.page_link(pg)
+                else:
+                    st.page_link(pg)
+                _CRUMB[path] = name or "Workspace"
+                icon = str(getattr(pg, "icon", "") or "")
+                _ICON[path] = icon.replace(":material/", "").strip(":") if icon.startswith(":material/") else "dashboard"
+    _TOPBAR["box"] = st.container(horizontal=True, horizontal_alignment="right", key="tk_topbar", gap="small")
     branding_settings()
-    st.sidebar.divider()
+
+
+def topbar():
+    """The settings row at the top right (falls back to the page itself when frame() was not called)."""
+    return _TOPBAR["box"] if _TOPBAR["box"] is not None else st.container()
 
 
 def branding_settings():
-    """Report branding in the sidebar, under the tool list (called from frame(), so it is always in the same place).
+    """Report branding, in a button at the top right of every tool (called from frame()).
 
     The values are kept under brand_saved as well as in the widgets: Streamlit drops a widget's value in
     some runs (for example while switching tools), and the branding must survive that."""
@@ -161,8 +385,8 @@ def branding_settings():
     def drop_logo():
         saved["logo"], saved["logo_name"] = b"", ""
 
-    with st.sidebar:
-        with st.expander("Report branding"):
+    with topbar():
+        with st.popover("Report branding", icon=":material/palette:"):
             st.text_input("Agency name", value=saved["agency"], key="brand_agency", on_change=keep_text, args=("agency",),
                           help="Shown in the header of every Word report. Set a permanent default in seo_report.py.")
             st.text_input("Client name", value=saved["client"], key="brand_client", on_change=keep_text, args=("client",),
@@ -187,7 +411,7 @@ def branding() -> dict:
 
 def crawl_settings(default_max: int = 1000, limit: int = 20_000, show_max: bool = True) -> dict:
     """The sidebar settings every tool shares. Returns them as a dict."""
-    with st.sidebar:
+    with topbar(), st.popover("Crawl settings", icon=":material/tune:"):
         st.markdown("**Crawl settings**")
         ua_name = st.selectbox(
             "Crawl as", list(core.USER_AGENTS),
@@ -229,18 +453,23 @@ def robots(settings: dict):
 
 
 def page_header(slug: str, title: str, description: str):
+    section = _CRUMB.get(slug, "")
+    crumb = f"{esc(section)} / {esc(title)}" if section else esc(title)
+    icon = _ICON.get(slug) or "dashboard"
     st.html(
-        f'<div class="tk-snippet"><p class="tk-crumb">{esc(APP_SLUG)} › {esc(slug)}</p>'
-        f'<h1 class="tk-title">{esc(title)}</h1><p class="tk-desc">{esc(description)}</p></div>'
+        f'<div class="tk-head">{ico(icon, "blue")}<div class="tk-snippet"><p class="tk-crumb">{crumb}</p>'
+        f'<h1 class="tk-title">{esc(title)}</h1><p class="tk-desc">{esc(description)}</p></div></div>'
     )
 
 
 def covers(title: str, items: list):
-    """Empty state: what the report will contain. items = [(name, one-line description), ...]"""
-    links = "".join(
-        f'<div><p class="tk-link-t">{esc(name)}</p><p class="tk-link-d">{esc(text)}</p></div>' for name, text in items
+    """Empty state: what the report will contain, as feature cards. items = [(name, one-line description), ...]"""
+    feats = "".join(
+        f'<div class="tk-feat">{ico(icon_for(name + " " + text if icon_for(name) == "check_circle" else name), TINTS[i % len(TINTS)])}'
+        f'<div><p class="tk-feat-t">{esc(name)}</p><p class="tk-feat-d">{esc(text)}</p></div></div>'
+        for i, (name, text) in enumerate(items)
     )
-    st.html(f'<p class="tk-covers-title">{esc(title)}</p><div class="tk-links">{links}</div>')
+    st.html(f'<p class="tk-covers-title">{esc(title)}</p><div class="tk-feats">{feats}</div>')
 
 
 def cards(numbers: dict):
@@ -495,6 +724,10 @@ def render_results(df: pd.DataFrame, prefix: str, groups: dict, overview_cols: l
     elif show == "any":
         view = view[view["Issue Count"] > 0]
 
+    extra_mask, _ = flt.panel(df, f"{prefix}_rf_{run_id}", columns=False)
+    if not extra_mask.all():
+        view = view[extra_mask.loc[view.index]]
+
     all_cols = core.all_cols(groups)
     if view_name == "Overview":
         cols = overview_cols
@@ -531,8 +764,10 @@ def render_results(df: pd.DataFrame, prefix: str, groups: dict, overview_cols: l
         info["Filter"] = picked[1]
     elif show != "all":
         info["Filter"] = show_labels[show].rsplit(" (", 1)[0]
+    if not extra_mask.all():
+        info["Filter"] = (info.get("Filter", "") + "; " if info.get("Filter") else "") + "Filters and columns panel"
     view_summary = core.issue_summary(view)
-    signature = (run_id, picked, show, len(export))
+    signature = (run_id, picked, show, len(export), int(export.index.size), hash(tuple(view.index[:5000])))
     row = st.container(horizontal=True)
     download(row, "⬇ Download CSV", lambda: core.to_csv_bytes(export, all_cols), f"{file_stem}.csv", "text/csv",
              f"{prefix}_csv", signature)
@@ -884,17 +1119,21 @@ def broken_link_section(links_df: pd.DataFrame, limit: int = 60) -> dict:
 def extra_checks(cols, key: str, duplicates: bool = True) -> dict:
     """Checkboxes for the optional checks. cols = the columns (or containers) to put them in, in order."""
     out = {}
+    state = st.session_state
+
+    def box(col, label, k, default, help_text):
+        # no default value when the value is already set (for example by a preset), to avoid Streamlit's warning
+        kw = {} if k in state else {"value": default}
+        return col.checkbox(label, key=k, help=help_text, **kw)
     if duplicates:
-        out["duplicates"] = cols[0].checkbox(
-            "Find duplicate content", value=True, key=f"{key}_opt_dup",
-            help=f"Exact copies and pages {tech.DUP_THRESHOLD}% or more alike, compared on their main content "
-                 "(menus, header and footer left out).")
-    out["images"] = cols[1 % len(cols)].checkbox(
-        "Check images (size and broken)", value=False, key=f"{key}_opt_img",
-        help=f"Requests every image on the pages: broken images, files over {crawl.IMAGE_MAX_KB} KB and the file format.")
-    out["security"] = cols[2 % len(cols)].checkbox(
-        "Security checks", value=False, key=f"{key}_opt_sec",
-        help="http images, scripts or styles on https pages, forms that send data over http, and the HSTS header.")
+        out["duplicates"] = box(cols[0], "Find duplicate content", f"{key}_opt_dup", True,
+                                f"Exact copies and pages {tech.DUP_THRESHOLD}% or more alike, compared on their main "
+                                "content (menus, header and footer left out).")
+    out["images"] = box(cols[1 % len(cols)], "Check images (size and broken)", f"{key}_opt_img", False,
+                        f"Requests every image on the pages: broken images, files over {crawl.IMAGE_MAX_KB} KB and the "
+                        "file format.")
+    out["security"] = box(cols[2 % len(cols)], "Security checks", f"{key}_opt_sec", False,
+                          "http images, scripts or styles on https pages, forms that send data over http, and the HSTS header.")
     return out
 
 

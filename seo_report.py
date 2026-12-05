@@ -27,11 +27,17 @@ EXAMPLE_URLS = 10      # example URLs listed under each issue
 LINK_COLOR = "1A0DAB"
 
 # Branding on every Word report. Both can also be changed for one session under Report branding in the sidebar.
-AGENCY_NAME = ""                   # your agency name, e.g. "RocketTech"
+AGENCY_NAME = ""                   # your agency name, e.g. "Your Agency"
 LOGO_FILE = "report_logo.png"      # put a PNG or JPG logo with this name next to this file
 
 # issue name (without the part in brackets) -> (why it matters, how to fix)
 ADVICE = {
+    # ---- site crawl: CSS and JavaScript check
+    "Broken CSS or JavaScript files": (
+        "A stylesheet or script the page loads is missing or broken. Google renders pages with these files, so the "
+        "page can look broken to Google and to visitors, and content added by the script may not be seen.",
+        "Fix or remove the reference in the page template, or restore the file. Check that the file is not blocked "
+        "by robots.txt and answers 200."),
     # ---- smartphone vs desktop (Bulk URL check option)
     "Smartphone and desktop versions differ": (
         "Google indexes the smartphone version of a page. Anything missing or different there (title, headings, "

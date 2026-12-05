@@ -1,0 +1,4 @@
+# Local files that must not go to GitHub
+.venv/
+__pycache__/
+*.pyc

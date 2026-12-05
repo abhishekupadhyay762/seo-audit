@@ -215,9 +215,10 @@ def main():
     with st.container(key="deck_sitemap"):
         with st.form("sm_find", border=False):
             c1, c2 = st.columns([5, 1], vertical_alignment="bottom")
-            target = c1.text_input("Sitemap URL or domain",
+            target = c1.text_input("Sitemap URL or domain", key="sm_target",
                                    placeholder="example.com   or   https://example.com/sitemap.xml")
             go = c2.form_submit_button("Find URLs", type="primary", width="stretch")
+        go = go or st.session_state.pop("sm_target_go", False)  # started from the Overview page
     work = st.container()  # progress and messages go here, so the results below keep their place
     with work:
         if go:

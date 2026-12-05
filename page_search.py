@@ -64,6 +64,15 @@ def editors():
             "Extract": st.column_config.SelectboxColumn(options=tech.EXTRACT_WHAT, required=True, default="Text"),
             "Attribute": st.column_config.TextColumn(help="Only for Extract = Attribute, for example content, href or src."),
         })
+    p1, p2 = st.columns([5, 1], vertical_alignment="bottom")
+    picked = p1.multiselect("Add ready-made extractions", list(tech.EXTRACT_PRESETS), key=f"cs_presets_{version}",
+                            placeholder="Author, dates, prices, emails, phones, Open Graph, GA4 / GTM / Pixel IDs, FAQ ...")
+    if p2.button("Add to the table", key="cs_presets_add", disabled=not picked, width="stretch"):
+        have = set(e["Name"].astype(str)) if len(e) else set()
+        state["cs_extract"] = pd.concat([e, tech.preset_rows([n for n in picked if n not in have])], ignore_index=True)
+        state["cs_search"] = s
+        state["cs_version"] = version + 1
+        st.rerun()
     st.caption("Add a row with the + at the bottom of a table, or select rows and delete them. A rule with an empty "
                "Find or Expression is skipped.")
     return s, e

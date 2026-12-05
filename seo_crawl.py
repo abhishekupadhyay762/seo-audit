@@ -8,6 +8,7 @@ SEO Audit Toolkit - site crawl and link checks (no screen code in this file)
 Used by page_crawl.py (Site crawl) and, for the link check, by page_bulk.py.
 """
 
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlsplit, urlunsplit
@@ -24,6 +25,7 @@ MAX_ORPHAN_CHECKS = 1000      # most sitemap-only pages to check after a crawl
 MAX_LINK_CHECKS = 3000        # most link targets to request in one link check
 LINK_TIMEOUT = 10             # seconds to wait for each link target
 # Sites that answer automated requests with these codes often work fine in a browser
+CLOUDFLARE_EMAIL = re.compile(r"/cdn-cgi/l/email-protection", re.I)
 UNVERIFIABLE_CODES = {401, 403, 405, 406, 429, 999}
 
 LINK_COLS = ["Source Page", "Link URL", "Anchor Text", "Link Type", "Nofollow", "Status Code", "Final URL", "Result"]
@@ -88,7 +90,8 @@ def not_crawled_row(url: str) -> dict:
 # --------------------------------------------------------------------------
 def crawl_site(session, start: str, settings: dict, robots, max_pages: int, max_depth: int,
                follow_robots: bool = True, skip_params: bool = True, on_progress=None, extra_opts: dict = None,
-               include: list = None, exclude: list = None) -> dict:
+               include: list = None, exclude: list = None, on_page=None, subdomains: bool = False,
+               keep_params: list = None) -> dict:
     """Breadth-first crawl: the start page, then every page it links to, then the pages those link to...
 
     Returns a dict with
@@ -96,10 +99,20 @@ def crawl_site(session, start: str, settings: dict, robots, max_pages: int, max_
       links         [(source URL, link URL, anchor text, is_nofollow, is_internal), ...] from every page
       stopped       "" when every reachable page was crawled, else why it stopped
       skipped       {"parameters": n, "files": n}
+
+    on_page      optional function(url, row) called as each page finishes (the live activity list)
+    subdomains   also crawl subdomains of the site (blog.example.com when starting on example.com)
+    keep_params  with skip_params on, URLs whose parameters are all in this list are still crawled (e.g. page)
     """
     timeout, delay, workers = settings["timeout"], settings["delay"], settings["workers"]
     site = core.host_key(start)
-    opts = {**(extra_opts or {}), "links": True}
+    root = site.split(":")[0]
+    keep = {k.strip().lower() for k in keep_params or [] if k.strip()}
+
+    def on_site(url: str) -> bool:
+        h = core.host_key(url)
+        return h == site or (subdomains and h.split(":")[0].endswith("." + root))
+    opts = {**(extra_opts or {}), "links": True, "keep_headers": True}
     seen = {crawl_key(start)}
     rows, by_key, links = [], {}, []
     inlinks, first_from = {}, {}
@@ -114,12 +127,14 @@ def crawl_site(session, start: str, settings: dict, robots, max_pages: int, max_
             p = urlsplit(url)
         except ValueError:
             return False
-        if p.path.lower().endswith(core._SKIP_LINK_EXT):
+        if p.path.lower().endswith(core._SKIP_LINK_EXT) or CLOUDFLARE_EMAIL.search(p.path):
             skipped["files"].add(crawl_key(url))
             return False
         if skip_params and p.query:
-            skipped["parameters"].add(crawl_key(url))
-            return False
+            names = {q.split("=", 1)[0].lower() for q in p.query.split("&") if q}
+            if not (keep and names <= keep):
+                skipped["parameters"].add(crawl_key(url))
+                return False
         low = url.lower()
         if (include and not any(x in low for x in include)) or any(x in low for x in exclude):
             skipped["filtered"].add(crawl_key(url))
@@ -156,6 +171,11 @@ def crawl_site(session, start: str, settings: dict, robots, max_pages: int, max_
                     futures[ex.submit(core.audit_url, session, url, timeout, delay, robots, opts)] = url
             for fut in as_completed(futures):
                 fetched[futures[fut]] = fut.result()
+                if on_page:
+                    try:
+                        on_page(futures[fut], fetched[futures[fut]])
+                    except Exception:
+                        pass  # the live list is only a display; never stop the crawl for it
                 if on_progress:
                     on_progress(len(rows) + len(fetched), depth, time.time() - started)
 
@@ -169,7 +189,7 @@ def crawl_site(session, start: str, settings: dict, robots, max_pages: int, max_
                 by_key[key] = row
                 x = row["_x"]
                 final = row["Final URL"]
-                if row["Redirect Hops"] and final and core.host_key(final) == site:
+                if row["Redirect Hops"] and final and on_site(final):
                     # the page a redirect lands on is part of the site too; it inherits the links to the redirect
                     target = crawl_key(final)
                     inlinks.setdefault(target, set()).update(inlinks.get(key, set()))
@@ -178,7 +198,7 @@ def crawl_site(session, start: str, settings: dict, robots, max_pages: int, max_
                     x.pop("links", None)  # a redirect's links belong to the page it lands on, crawled on its own
                     continue
                 for target_url, anchor, nofollow in x.get("links", []):
-                    internal = core.host_key(target_url) == site
+                    internal = on_site(target_url)
                     links.append((url, target_url, anchor, nofollow, internal))
                     if internal:
                         inlinks.setdefault(crawl_key(target_url), set()).add(key)
@@ -273,6 +293,8 @@ def _link_result(status, final_status, hops, error, internal):
     if status >= 400:
         if not internal and status in UNVERIFIABLE_CODES:
             return f"Not verified ({status}, site blocks automated checks)"
+        if internal and status in (429, 999):
+            return f"Not verified ({status}, the site limited the requests; check it in a browser)"
         return f"Broken ({status})"
     return "OK"
 
@@ -306,7 +328,12 @@ def check_links(session, links: list, known_rows: list, settings: dict, check_ex
 
     def one(item):
         key, url = item
+        if CLOUDFLARE_EMAIL.search(url):  # an e-mail address hidden by Cloudflare, not a page
+            return key, ("cloudflare", None, 0, "", "")
         res = core.fetch_chain(session, url, timeout, read_body=False)
+        if res["status"] in (429, 503) and not res["hops"]:  # rate limited: wait and try once more
+            time.sleep(3)
+            res = core.fetch_chain(session, url, timeout, read_body=False)
         hops = res["hops"]
         first = hops[0][1] if hops else res["status"]
         return key, (first, res["status"], len(hops), res["final_url"], res["error"])
@@ -331,6 +358,8 @@ def check_links(session, links: list, known_rows: list, settings: dict, check_ex
         elif info is None:
             result, status, final = ("Not checked (external links off)" if not internal and not check_external
                                      else "Not checked (limit reached)"), None, ""
+        elif info[0] == "cloudflare":
+            result, status, final = "Not checked (e-mail address protected by Cloudflare, not a page)", None, ""
         else:
             status, final_status, hops, final, error = info
             result = _link_result(status, final_status, hops, error, internal)
@@ -476,6 +505,67 @@ def check_images(session, rows: list, settings: dict, on_progress=None) -> pd.Da
     return df
 
 
+RESOURCE_COLS = ["Resource", "Type", "Result", "Status Code", "Size (KB)", "Pages Using It", "Example Page"]
+RESOURCE_MAX_KB = {"CSS": 150, "JavaScript": 300}   # larger files -> "Large"
+
+
+def check_resources(session, rows: list, settings: dict, on_progress=None) -> pd.DataFrame:
+    """Requests every CSS and JavaScript file the checked pages use: broken, redirected and large files.
+    Adds Broken Resources to each page row (and an issue when it is above 0)."""
+    pages, kinds = {}, {}
+    for r in rows:
+        for url, kind in r["_x"].get("resources", []):
+            used = pages.setdefault(url, [])
+            source = r["Final URL"] or r["URL"]
+            if source not in used:
+                used.append(source)
+            kinds[url] = kind
+    urls = list(pages)[:MAX_IMAGE_CHECKS]
+    timeout = min(settings["timeout"], LINK_TIMEOUT)
+    info = {}
+    with ThreadPoolExecutor(max_workers=settings["workers"]) as ex:
+        futures = {ex.submit(_image_info, session, u, timeout): u for u in urls}
+        for n, fut in enumerate(as_completed(futures), 1):
+            info[futures[fut]] = fut.result()
+            if on_progress and (n % 5 == 0 or n == len(futures)):
+                on_progress(n, len(futures))
+    out = []
+    for url, used in pages.items():
+        i, kind = info.get(url), kinds[url]
+        if i is None:
+            result, status, kb = "Not checked (limit reached)", None, None
+        else:
+            status = i["status"]
+            kb = round(i["size"] / 1024, 1) if i["size"] is not None else None
+            if status is None:
+                result = f"Broken ({i['error'] or 'no answer'})"
+            elif status in UNVERIFIABLE_CODES:
+                result = f"Not verified ({status})"
+            elif status >= 400:
+                result = f"Broken ({status})"
+            elif kb is not None and kb > RESOURCE_MAX_KB[kind]:
+                result = f"Large (over {RESOURCE_MAX_KB[kind]} KB)"
+            else:
+                result = "OK"
+        out.append({"Resource": url, "Type": kind, "Result": result, "Status Code": status, "Size (KB)": kb,
+                    "Pages Using It": len(used), "Example Page": used[0] if used else "", "_pages": used})
+    df = pd.DataFrame(out, columns=RESOURCE_COLS + ["_pages"])
+    df["Status Code"] = pd.array(df["Status Code"].tolist(), dtype="Int64")
+    df["Size (KB)"] = pd.array(df["Size (KB)"].tolist(), dtype="Float64")
+    df = df.sort_values(["Size (KB)"], ascending=False, na_position="last").reset_index(drop=True)
+    broken = {}
+    for rec in out:
+        if rec["Result"].startswith("Broken"):
+            for page in rec["_pages"]:
+                broken[page] = broken.get(page, 0) + 1
+    for r in rows:
+        n = broken.get(r["Final URL"] or r["URL"], 0)
+        if n and r["_x"].get("parsed"):
+            r["_x"].setdefault("more_issues", []).append(
+                (core.WARNING, "Broken CSS or JavaScript files", f"Broken CSS or JavaScript files ({n})"))
+    return df
+
+
 def image_summary(df: pd.DataFrame) -> dict:
     res = df["Result"]
     return {"Images checked": int((~res.str.startswith("Not checked")).sum()),
@@ -494,3 +584,28 @@ def link_summary(df: pd.DataFrame) -> dict:
         "To redirects": int(df["Result"].str.startswith("Redirect (").sum()),
         "Not verified": int(df["Result"].str.startswith(("Not verified", "Could not be checked", "Not checked")).sum()),
     }
+
+
+def link_table(links: list) -> pd.DataFrame:
+    """Every link found in the crawl, one row per source page + link URL, without checking where the links lead.
+    Same columns as check_links() returns, so the URL Inspector works whether the links were checked or not."""
+    src, dst, anchors, kinds, nofollows, seen = [], [], [], [], [], set()
+    for source, target, anchor, nofollow, internal in links:
+        pair = (crawl_key(source), crawl_key(target))
+        if pair in seen:
+            continue
+        seen.add(pair)
+        src.append(source)
+        dst.append(target)
+        anchors.append(anchor)
+        kinds.append("Internal" if internal else "External")
+        nofollows.append("Yes" if nofollow else "No")
+    n = len(src)
+    # the same addresses repeat a lot, so they are stored as categories to keep memory low
+    df = pd.DataFrame({
+        "Source Page": pd.Categorical(src), "Link URL": pd.Categorical(dst), "Anchor Text": anchors,
+        "Link Type": pd.Categorical(kinds), "Nofollow": pd.Categorical(nofollows),
+        "Status Code": pd.array([None] * n, dtype="Int64"), "Final URL": pd.Categorical([""] * n),
+        "Result": pd.Categorical(["Not checked (Check every link was off)"] * n),
+    }, columns=LINK_COLS)
+    return df

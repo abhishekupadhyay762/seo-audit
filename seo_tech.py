@@ -439,6 +439,42 @@ EXAMPLE_EXTRACT = pd.DataFrame([
     {"Name": "og:image", "Method": "CSS selector", "Expression": "meta[property='og:image']", "Extract": "Attribute",
      "Attribute": "content"},
 ], columns=EXTRACT_COLS)
+# Ready-made extraction rules (Custom search > Add ready-made extractions). name -> (method, expression, extract, attribute)
+EXTRACT_PRESETS = {
+    "Author": ("XPath", "//meta[@name='author']/@content", "Text", ""),
+    "Published date": ("XPath", "//meta[@property='article:published_time']/@content", "Text", ""),
+    "Modified date": ("XPath", "//meta[@property='article:modified_time']/@content", "Text", ""),
+    "Price (schema)": ("Regex", r'"price"\s*:\s*"?([0-9][0-9.,]*)', "Text", ""),
+    "Email addresses": ("Regex", r"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})", "Text", ""),
+    "Phone numbers (tel: links)": ("XPath", "//a[starts-with(@href,'tel:')]/@href", "Text", ""),
+    "Open Graph title": ("XPath", "//meta[@property='og:title']/@content", "Text", ""),
+    "Open Graph description": ("XPath", "//meta[@property='og:description']/@content", "Text", ""),
+    "Open Graph image": ("XPath", "//meta[@property='og:image']/@content", "Text", ""),
+    "Twitter card": ("XPath", "//meta[@name='twitter:card']/@content", "Text", ""),
+    "GA4 measurement ID": ("Regex", r"\b((?-i:G-[A-Z0-9]{8,12}))\b", "Text", ""),
+    "Google Tag Manager ID": ("Regex", r"\b((?-i:GTM-[A-Z0-9]{5,9}))\b", "Text", ""),
+    "Old Universal Analytics ID": ("Regex", r"\b(UA-\d{4,10}-\d{1,4})\b", "Text", ""),
+    "Meta Pixel ID": ("Regex", r"fbq\(\s*['\"]init['\"]\s*,\s*['\"](\d{8,20})", "Text", ""),
+    "Schema types": ("Regex", r'"@type"\s*:\s*"([^"]+)"', "Text", ""),
+    "FAQ questions (schema)": ("Regex", r'"@type"\s*:\s*"Question"\s*,\s*"name"\s*:\s*"([^"]+)"', "Text", ""),
+    "Breadcrumb": ("CSS selector", "nav[aria-label*='readcrumb'] a, .breadcrumb a, .breadcrumbs a, .rank-math-breadcrumb a, "
+                                   ".yoast-breadcrumbs a", "Text", ""),
+    "H2 headings": ("CSS selector", "h2", "Text", ""),
+    "Canonical URL": ("XPath", "//link[@rel='canonical']/@href", "Text", ""),
+    "Hreflang codes": ("XPath", "//link[@rel='alternate'][@hreflang]/@hreflang", "Text", ""),
+    "Meta robots": ("XPath", "//meta[@name='robots']/@content", "Text", ""),
+    "Images without alt": ("XPath", "//img[not(@alt)]/@src", "Text", ""),
+    "Embedded videos and iframes": ("XPath", "//iframe/@src", "Text", ""),
+    "External link URLs": ("XPath", "//a[starts-with(@href,'http')]/@href", "Text", ""),
+}
+
+
+def preset_rows(names: list) -> pd.DataFrame:
+    return pd.DataFrame([{"Name": n, "Method": EXTRACT_PRESETS[n][0], "Expression": EXTRACT_PRESETS[n][1],
+                          "Extract": EXTRACT_PRESETS[n][2], "Attribute": EXTRACT_PRESETS[n][3]}
+                         for n in names if n in EXTRACT_PRESETS], columns=EXTRACT_COLS)
+
+
 EMPTY_SEARCH = pd.DataFrame(columns=SEARCH_COLS).astype({"Match case": bool})
 EMPTY_EXTRACT = pd.DataFrame(columns=EXTRACT_COLS)
 

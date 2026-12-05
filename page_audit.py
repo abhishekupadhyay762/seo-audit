@@ -296,7 +296,7 @@ def main():
 
     with st.container(key="deck_page"):
         c1, c2 = st.columns([3, 2])
-        raw_url = c1.text_input("Page URL", placeholder="https://example.com/services/seo")
+        raw_url = c1.text_input("Page URL", placeholder="https://example.com/services/seo", key="pa_url")
         keyword = c2.text_input("Target keyword (optional)", placeholder="seo services",
                                 help="Adds keyword checks to the score: title, H1, meta description, URL, "
                                      "first 100 words and how often it is used.")
@@ -312,7 +312,7 @@ def main():
             "Compare smartphone and desktop", list(MOBILE_MODES),
             help="Fetches the page twice, as a phone and as a desktop. Many sites block requests that claim to be "
                  "Googlebot, so start with Chrome.")
-        go = st.button("Audit page", type="primary")
+        go = st.button("Audit page", type="primary") or st.session_state.pop("pa_url_go", False)
 
     work = st.container()  # progress and messages go here, so the results below keep their place
     with work:

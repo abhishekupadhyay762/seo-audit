@@ -1,6 +1,6 @@
 # SEO Audit Toolkit (Streamlit)
 
-One app, sixteen tools (switch in the left sidebar).
+One app, seventeen tools (switch in the left sidebar).
 
 **Audit**
 1. **Sitemap audit** - enter a sitemap URL or a domain. Lists every URL in the sitemap, finds problems in
@@ -9,6 +9,29 @@ One app, sixteen tools (switch in the left sidebar).
    the crawl with the sitemap (orphan pages, pages missing from the sitemap), checks every link, and shows
    the site structure: pages per folder and click depth, an internal link score for every page and a site
    diagram. You can limit the crawl to URLs containing (or not containing) some text.
+   Results open on a **Crawl overview** (site health score, response codes, indexability, issues by category,
+   crawl depth, response times, content types, folders, sitemap vs crawl and the top issues with how to fix
+   them). **Crawl data** has Screaming Frog-style tabs (Internal, External, Response codes, URL, Page titles,
+   Meta description, H1, H2, Content, Images, Canonicals, Directives, Hreflang, Pagination, Structured data),
+   each with filter buttons and a URL search. Tick any row to open the **URL Inspector**: details, inlinks,
+   outlinks, images, Google snippet preview, HTTP headers, issues and the page source.
+   The **Issues** tab ranks every issue as Critical, High, Medium or Low, with what it means, its SEO impact, how
+   to fix it and its URLs. Issues on pages meant to stay out of Google (thank-you, cart, login, tag pages ...)
+   drop to Low; the list of such pages can be edited on screen (defaults in seo_issues.py).
+   **All results & downloads** adds a full audit workbook, issues one sheet each, all inlinks and outlinks,
+   broken links with their source pages and redirect chains and loops.
+   Every results table has a **Filters and columns** panel: URL contains / does not contain / regex, status
+   code, indexability, crawl depth, word count, title and meta length, folder, any number of extra conditions,
+   a column picker and saved filter presets.
+   **Crawl options** (the button next to Start crawl) has ready-made presets (Quick audit, Full audit, Blog only,
+   Large site), subdomain crawling, a CSS and JavaScript file check, and parameter rules (skip ?parameters but keep
+   page, p, paged ...). More tabs: **Links** (inlinks and outlinks per page, anchor text with generic and empty
+   anchors, a fix list of broken links and links to redirects by page), **Images & files**, **Sitemap vs crawl**
+   (orphans, missing pages, and redirected, broken, noindex, canonicalised or blocked URLs in the sitemap),
+   **Search Console** (upload a Performance > Pages export, no API: clicks, impressions, striking-distance and
+   low-CTR pages, pages Google knows that the crawl did not find) and **History** (upload an earlier crawl download
+   to see what was fixed, what is new and how site health moved).
+   Crawl settings and Report branding are the two buttons at the top right of every tool.
 3. **Bulk URL check** - paste or upload URLs. Status, redirects, indexability, title, meta, headings,
    content, images, schema, hreflang, links and issues for each URL. Options: check every link on the
    pages, and compare the smartphone and desktop versions of each page.
@@ -41,7 +64,8 @@ Sitemap audit, Site crawl and Bulk URL check also have:
 **Technical**
 10. **Schema check** - many URLs, every URL in a sitemap, or pasted code: each schema type with the
     required and recommended fields it is missing, and broken JSON-LD with the line of the error.
-11. **Custom search** - search every page's source or visible text for anything (a missing GA4 or GTM
+11. **Custom search** (24 ready-made extractions to add in one click: author, dates, price, emails, phones, Open Graph
+   tags, GA4 / GTM / Meta Pixel IDs, schema types, FAQ questions, breadcrumbs, canonical, hreflang and more) - search every page's source or visible text for anything (a missing GA4 or GTM
     tag, an old phone number, lorem ipsum), and extract any element with a CSS selector, XPath or regex.
 12. **AI crawlers and robots.txt** - which search engines and AI crawlers (GPTBot, OAI-SearchBot,
     ClaudeBot, PerplexityBot, Google-Extended and more) robots.txt lets in, what the server answers each
@@ -49,13 +73,23 @@ Sitemap audit, Site crawl and Bulk URL check also have:
 13. **Redirect check** - old URL plus expected new URL (a migration redirect map). Confirms each old URL
     lands on the right page in one permanent redirect.
 
+**Off-page**
+14. **Backlink gap** - upload the Semrush backlink exports (CSV or Excel) of your site and up to five
+    competitors. Finds the domains that link to competitors but not to you, grades every link High, Medium, Low
+    or Spam (with the reasons), works out its type (guest post, business listing, directory, listicle, press
+    release, forum, profile, wiki, edu, social and more) and says what to do for each. Also: quick wins
+    (profiles and listings that need no outreach), links you lost that competitors still have, the competitor
+    pages that attract most links, and your own spam links with a disavow file to review. Add the Semrush
+    Referring Domains exports too for sharper grades (they add each domain's Authority Score). Downloads Excel,
+    a Word report and the gap list as CSV. The export steps are on the tool's screen.
+
 **Compare**
-14. **Staging vs live** - before a redesign goes live: the same pages on the live and staging sites,
+15. **Staging vs live** - before a redesign goes live: the same pages on the live and staging sites,
     compared field by field, with a launch checklist (missing pages, noindex, robots.txt, staging links)
     and a Word launch report. Works with password-protected staging sites.
-15. **Compare runs** - upload two downloads from this tool (before and after) to see fixed and new issues
+16. **Compare runs** - upload two downloads from this tool (before and after) to see fixed and new issues
     and score changes. Two Page audit Excel files show the score, area and check changes for one page.
-16. **Open a saved run** - open a CSV or Excel download again to filter it, or to download a new client
+17. **Open a saved run** - open a CSV or Excel download again to filter it, or to download a new client
     report or XML sitemap from it.
 
 Every audit tool can download CSV, Excel, a client report (Word, opens in Google Docs) and an XML
@@ -92,6 +126,7 @@ logo as `report_logo.png` in the tool's folder.
       page_keywords.py                        Keyword check screen
       page_redirects.py                       Redirect check screen
       page_compare.py                         Compare runs screen
+      page_backlinks.py                       Backlink gap screen
       seo_core.py                             fetching, page checks, issue rules, sitemap reading, exports
       seo_crawl.py                            site crawl, link checks and image checks
       seo_checks.py                           canonical / hreflang targets, keywords, redirects, compare, XML sitemap
@@ -99,7 +134,12 @@ logo as `report_logo.png` in the tool's folder.
       seo_page.py                             page audit: score, readability, content, schema fields, mobile vs desktop
       seo_content.py                          content check, schema check, competitor comparison, link opportunities
       seo_tech.py                             duplicates, custom search, staging vs live, site structure, AI crawlers
+      seo_backlinks.py                        backlink gap: reading exports, link quality and type, the gap, downloads
       seo_ui.py                               look, sidebar and the results view
+      seo_views.py                            Site crawl overview charts, result tabs and URL Inspector
+      seo_issues.py                           issue priorities and pages meant to stay out of Google
+      seo_filters.py                          the Filters and columns panel (with saved presets)
+      seo_extra.py                            Site crawl: links, sitemap report, files, history, Search Console, presets
       requirements.txt
       report_logo.png                         optional: your logo for the Word reports
       .streamlit/
@@ -134,5 +174,7 @@ the app redeploys by itself. If it shows an error after an update, open Manage a
 - Limits and thresholds: the settings block at the top of `seo_core.py`, `seo_crawl.py` and `seo_checks.py`
   (for example the 200 KB large-image limit in `seo_crawl.py` and the 115-character URL limit in `seo_core.py`)
 - Page audit score weights, grades and schema field rules: the top of `seo_page.py`
+- Backlink gap grades and link types (Authority Score points, spam signals, cheap domain endings, the lists of
+  business listing, directory, press release and other sites): the top of `seo_backlinks.py`
 - Duplicate threshold, the template filter (short text repeated on many pages is left out before comparing) and
   link score: the top of `seo_tech.py`; the list of AI crawlers: `BOTS` in `seo_tech.py`
