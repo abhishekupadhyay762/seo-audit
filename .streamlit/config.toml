@@ -1,0 +1,28 @@
+# Look of the SEO Audit Toolkit. Change a colour here and the whole tool follows.
+
+[client]
+toolbarMode = "viewer"                   # hide developer buttons such as Deploy
+
+[theme]
+base = "light"
+primaryColor = "#2563eb"                 # buttons, links, active tabs
+backgroundColor = "#f5f7fb"              # page background (cards sit on it in white)
+secondaryBackgroundColor = "#eef1f7"     # input boxes, table headers
+textColor = "#1f2937"
+linkColor = "#2563eb"
+borderColor = "#dde2ec"
+showWidgetBorder = true
+baseRadius = "0.6rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "IBM Plex Mono:https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap"
+headingFontSizes = ["1.9rem", "1.4rem", "1.15rem", "1.02rem", "1rem", "1rem"]
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+
+[theme.sidebar]
+backgroundColor = "#0f1c3f"              # dark navy sidebar
+secondaryBackgroundColor = "#1a2a55"     # input boxes in the sidebar
+textColor = "#dbe3f5"
+primaryColor = "#5b8cff"
+linkColor = "#9dbbff"
+borderColor = "#2a3b6b"
